@@ -22,7 +22,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:
 /* Estructura */
 #cuerpo{padding:var(--st) var(--sr) calc(64px + var(--sb)) var(--sl);min-height:100dvh}
 .col{max-width:680px;margin:0 auto;padding:20px 20px 40px}
-#tabs{position:fixed;z-index:5;inset:auto 0 0 0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--papel);border-top:1.5px solid var(--tinta);padding:0 var(--sr) var(--sb) var(--sl)}
+#tabs{position:fixed;z-index:5;inset:auto 0 0 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--papel);border-top:1.5px solid var(--tinta);padding:0 var(--sr) var(--sb) var(--sl)}
 #tabs button{height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--gris);font:500 11.5px/1 var(--sans)}
 #tabs button[aria-current]{color:var(--azul)}
 #tabs .marca,#tabs .extra{display:none}
@@ -72,6 +72,20 @@ article .cp b{font-weight:500}
 .sig button{border-top:1.5px solid var(--tinta);padding:11px 0;min-height:64px;font:400 calc(16px*var(--z))/1.25 var(--serif)}
 .sig button:last-child{text-align:right}.sig .et{display:block;margin-bottom:4px;color:var(--azul)}
 .sel-t{font:700 calc(13px*var(--z))/1.3 var(--mono)}
+
+.abre{flex:1;min-width:0;display:flex;gap:14px;text-decoration:none;color:inherit}
+.fila.lec{gap:8px}
+article .autor{font:300 calc(20px*var(--z))/1.35 var(--serif);color:var(--gris);margin-top:10px}
+article .ficha{padding:0 0 18px;margin-bottom:22px;border-bottom:1px solid var(--filete)}
+article h2:not(.et){font:300 calc(27px*var(--z))/1.18 var(--serif);margin:1.5em 0 .6em;text-wrap:balance}
+article h3.et{margin:2.2em 0 .9em;padding-top:12px;border-top:1.5px solid var(--tinta)}
+article .preg{font-weight:500;color:var(--azul);margin-top:1.5em}
+article .li{display:grid;grid-template-columns:auto 1fr;gap:10px}
+article .tabla{overflow-x:auto;margin:0 0 1.2em}article table{border-collapse:collapse;font-size:calc(16px*var(--z));line-height:1.4}
+article td{border:1px solid var(--filete);padding:8px 10px;vertical-align:top;min-width:90px}
+.lectura .btn{margin-top:34px}.lectura>.et:first-child{display:block}
+article .ficha+h3.et{border-top:0;margin-top:0;padding-top:0}
+h2.et .gris{white-space:nowrap}
 
 /* Activación y ajustes */
 label{display:block;margin:22px 0 8px;font-weight:500}
