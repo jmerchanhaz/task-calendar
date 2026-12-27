@@ -3,7 +3,7 @@
    guardado solo en ese dispositivo. */
 (function () {
   "use strict";
-  var VERSION = "1.0";
+  var VERSION = "1.1";
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var cuerpo = $("#cuerpo"), tabs = $("#tabs"), aviso = $("#aviso");
 
@@ -110,16 +110,27 @@
       while (fs.length > 45 || (!ok && fs.length > 1)) { borra("arch." + fs.pop()); if (!ok) ok = guarda("arch." + f, slim); }
     }
   }
+  // Qué trajo la consulta frente a lo que ya estaba en pantalla
+  function novedad(a, b) {
+    var n = !!historias(b).length && JSON.stringify((a || {}).noticias) !== JSON.stringify(b.noticias);
+    var r = !!fichas(b).length && JSON.stringify((a || {}).registro) !== JSON.stringify(b.registro);
+    if (!n && !r && (b.avisos || []).length) return b.avisos.indexOf("origen") >= 0 ? "Agenda y tareas al día. Drive no respondió." : "Hay material nuevo que no pude leer.";
+    return n && r ? "Noticias y Registro Oficial actualizados" : n ? "Noticias actualizadas" : r ? "Registro Oficial actualizado" : "Sin publicaciones nuevas. Agenda y tareas al día.";
+  }
+  var pedido = false;   // el usuario tocó el botón, aunque ya hubiera una consulta en curso
   function sincroniza(manual) {
-    if (!cfg || cargando) return;
+    if (!cfg) return;
+    if (manual) { pedido = true; if (archEd) { archEd = null; pinta(true); } }
+    if (cargando) return;
     cargando = true; marcaCarga();
+    var antes = hoyEd;
     trae(cfg).then(function (j) {
       recibe(j);
-      if (manual) toast("Edición actualizada");
+      if (pedido) toast(novedad(antes, j));
     }, function (e) {
       fallo = e.message;
-      if (manual) toast(e.message);
-    }).then(function () { cargando = false; pinta(true); });
+      if (pedido) toast(e.message);
+    }).then(function () { cargando = pedido = false; pinta(true); });
   }
   function marcaCarga() { document.querySelectorAll("[data-a=sync]").forEach(function (b) { b.classList.toggle("gira", cargando); }); }
 
@@ -152,6 +163,9 @@
     if (archEd) o = "Estás leyendo la edición del " + esc(fechaLarga(archEd.fecha).toLowerCase()) + '.<button data-a="hoy">Volver a hoy</button>';
     else if (fallo) o = esc(fallo) + " Muestro la última edición guardada" + (recibido ? ", de las " + hhmm(new Date(recibido)) + (iso(new Date(recibido)) !== iso(new Date()) ? " del " + fechaLarga(iso(new Date(recibido))).toLowerCase() : "") : "") + '.<button data-a="sync">Reintentar</button>';
     else if (e.fecha_texto) o = "Todavía no se publica la edición de hoy. Las noticias son del " + esc(fechaLarga(e.fecha_texto).toLowerCase()) + ".";
+    var av = (!archEd && !fallo && e.avisos) || [], sin = [av.indexOf("noticias") >= 0 && "las noticias", av.indexOf("registro") >= 0 && "el Registro Oficial"].filter(Boolean).join(" y ");
+    if (sin) o = "Ya se publicó material de hoy, pero no pude leer " + sin + ". Puede tener un formato nuevo.";
+    else if (av.indexOf("origen") >= 0) o = "Google Drive no respondió. Muestro lo último guardado.";
     return o ? '<div class="banda">' + o + "</div>" : "";
   }
   function campos(cs) { return (cs || []).map(function (c) { return '<p class="cp"><b>' + esc(c.k) + ":</b> " + esc(c.v) + "</p>"; }).join(""); }
