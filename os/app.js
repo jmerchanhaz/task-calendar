@@ -3,7 +3,7 @@
    guardado solo en ese dispositivo. */
 (function () {
   "use strict";
-  var VERSION = "1.4";
+  var VERSION = "1.5";
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var cuerpo = $("#cuerpo"), tabs = $("#tabs"), aviso = $("#aviso");
 
@@ -26,7 +26,7 @@
   var cfg = lee("cfg", null), hoyEd = lee("ed", null), recibido = lee("rec", 0), leidas = lee("leidas", {});
   var archEd = null, cargando = false, fallo = "";
   // Lecturas: lista y marcas en localStorage; los textos, en la caché del dispositivo (se leen sin conexión)
-  var lec = lee("lec", []), lecCola = lee("lecq", {}), lecPos = lee("lecpos", {}), lecTxt = {}, lecHecho = {}, lecBaja = {}, lecFallo = "", lecAct = "", lecPintada = "", lecErr = {}, favCola = lee("lecfq", {}), lecVista = "pend", lecIA = lee("ia", false), resCurso = {}, resFallo = {};
+  var lec = lee("lec", []), lecCola = lee("lecq", {}), lecPos = lee("lecpos", {}), lecTxt = {}, lecHecho = {}, lecBaja = {}, lecFallo = "", lecAct = "", lecPintada = "", lecErr = {}, favCola = lee("lecfq", {}), lecVista = "pend", lecIA = lee("ia", false), resCurso = {}, resFallo = {}, cita = null;
   aplicaTam(lee("tam", 1));
 
   // ── Utilidades ──────────────────────────────────────────────────────────
@@ -60,6 +60,7 @@
     recarga: '<path d="M20 5v5h-5M4 19v-5h5M19 10a7.500 7.500 0 0 0-13.500-2M5 14a7.500 7.500 0 0 0 13.500 2"/>',
     volver: '<path d="M14.500 5 8 12l6.500 7"/>', sigue: '<path d="m9.500 5 6.500 7-6.500 7"/>',
     comparte: '<path d="M12 15V3.500M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>',
+    baja: '<path d="M12 5v14M6.500 13.500 12 19l5.500-5.500"/>',
     circulo: '<circle cx="12" cy="12" r="8.500"/>', hecho: '<circle cx="12" cy="12" r="8.500"/><path d="m8.200 12.300 2.600 2.600 5-5.600"/>',
     estrella: '<path d="m12 3.800 2.550 5.170 5.700.83-4.120 4.020.97 5.680L12 16.820 6.900 19.500l.97-5.680L3.750 9.800l5.700-.83z"/>',
     lecturas: '<path d="M12 7v13M12 7c-1.500-1.500-4-2.300-8.500-2.300V17.700c4.500 0 7 .8 8.500 2.300 1.500-1.500 4-2.300 8.500-2.300V4.700C16 4.700 13.500 5.500 12 7z"/>', fuera: '<path d="M8 16 17 7M9.500 7H17v7.500"/>'
@@ -206,11 +207,35 @@
   }
   function aCaja(x, j) { return conCaja(function (c) { return c.put(urlTxt(x), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })).then(function () { return true; }); }); }
   /** Resumen de tres ideas. Se genera una sola vez y queda guardado junto al texto, también sin conexión. */
+  function suave() { return matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"; }
+  function quitaCita() {
+    document.querySelectorAll("article .marca").forEach(function (e) { e.classList.remove("marca"); });
+    document.querySelectorAll("article mark").forEach(function (m) { var p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); });
+  }
+  /** Marca la frase exacta dentro de su párrafo. Compara sin mayúsculas, comillas ni espacios dobles, igual que el puente. */
+  function muestraCita(mueve) {
+    quitaCita();
+    var el = cita && cita.id === lecAct && document.getElementById("b" + cita.b); if (!el) return;
+    var ns = [], txt = "", w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, BORRA = /[«»“”"'‘’…]/;
+    while ((n = w.nextNode())) for (var i = 0; i < n.data.length; i++) {
+      var c = n.data[i].toLowerCase(); if (BORRA.test(c)) continue;
+      if (/\s/.test(c)) { if (/ $/.test(txt)) continue; c = " "; }
+      for (var u = 0; u < c.length; u++) { txt += c[u]; ns.push([n, i]); }
+    }
+    var f = cita.f.toLowerCase().replace(/[«»“”"'‘’…]/g, "").replace(/\s+/g, " ").replace(/^[ .,;:]+|[ .,;:]+$/g, ""), k = f ? txt.indexOf(f) : -1, ms = [];
+    el.classList.add("marca");
+    if (k >= 0) {
+      // Un trozo por nodo de texto, para no romper negritas ni cursivas
+      var por = []; for (var z = k; z < k + f.length; z++) { var p = por[por.length - 1]; if (p && p[0] === ns[z][0]) p[2] = ns[z][1]; else por.push([ns[z][0], ns[z][1], ns[z][1]]); }
+      por.reverse().forEach(function (t) { var g = document.createRange(), m = document.createElement("mark"); g.setStart(t[0], t[1]); g.setEnd(t[0], t[2] + 1); g.surroundContents(m); ms.unshift(m); });
+    }
+    if (mueve) (ms[0] || el).scrollIntoView({ behavior: suave(), block: ms[0] ? "center" : "start" });
+  }
   function pideResumen(x) {
     var j = lecTxt[x.id]; if (!j || resCurso[x.id]) return;
     resCurso[x.id] = true; delete resFallo[x.id];
     pide(cfg, { action: "resumen", id: x.id }, 100000).then(function (k) {
-      if (!k || !k.resumen || !Array.isArray(k.resumen.ideas)) throw new Error("El resumen llegó incompleto.");
+      if (!k || !k.resumen || k.resumen.v !== 2) throw new Error("El resumen llegó incompleto.");
       if (k.resumen.m === x.m) { j.resumen = k.resumen; return aCaja(x, j); }
       throw new Error("El documento cambió en Drive. Sincroniza y vuelve a intentarlo.");
     }).catch(function (e) { resFallo[x.id] = e.message; }).then(function () { delete resCurso[x.id]; if (lecAct === x.id) pinta(true); });
@@ -489,10 +514,13 @@
         default: return '<p class="cp">' + rico(b[1]) + "</p>";
       }
   }
+  function resumenDe(j) { return j && j.resumen && j.resumen.v === 2 ? j.resumen : null; }
   function resumenH(x, j) {
-    var k = j.resumen;
-    if (k) return '<section class="caja ideas"><span class="et azul">Las tres ideas clave</span><ol>' + k.ideas.map(function (i, n) {
-      return '<li><span class="n">' + (n + 1) + "</span><div><h4>" + esc(i.t) + "</h4><p>" + esc(i.x) + "</p>" + (i.b >= 0 ? '<button data-parrafo="' + (+i.b) + '">Ver en el texto</button>' : "") + "</div></li>";
+    var k = resumenDe(j);
+    if (k) return '<section class="caja ideas" id="ideas"><span class="et azul">Las tres ideas clave</span><ol>' + k.ideas.map(function (i, n) {
+      return '<li><span class="n">' + (n + 1) + "</span><div><h4>" + esc(i.t) + "</h4><p>" + esc(i.x) + "</p>" +
+        (i.c.length ? '<span class="et gris">Ver en el texto</span>' + i.c.map(function (q, m) { return '<button data-cita="' + n + "." + m + '"><span>«' + esc(q.f.replace(/^[«“"]+|[»”".,;:]+$/g, "")) + "»</span>" + ico("baja", 18) + "</button>"; }).join("") : '<p class="nota">No encontré en el texto la cita de esta idea.</p>') +
+        (i.d ? '<p class="nota">Cifra sin comprobar: no aparece en el texto (' + esc(i.d.join(", ")) + ").</p>" : "") + "</div></li>";
     }).join("") + '</ol><p class="nota">Resumen generado por Claude. Puede tener errores: contrástalo con el texto.</p></section>';
     if (resCurso[x.id]) return '<div class="banda ideas-curso" role="status">Claude está leyendo el texto. Suele tardar menos de un minuto; puedes seguir leyendo.</div>';
     if (!lecIA && !x.res) return "";
@@ -523,7 +551,7 @@
         '</div><article class="col lectura"><span class="et azul">' + esc([m.n, m.dia, m.tema].filter(Boolean).join(" · ") || "Lectura") + "</span><h1>" + esc(tituloL(x)) + "</h1>" + (pie ? '<p class="autor">' + esc(pie) + "</p>" : "") + '<div class="regla"></div>';
       if (j) {
         // Si otro dispositivo ya lo generó, se trae sin costo
-        if (x.res && !j.resumen && !resCurso[x.id] && !resFallo[x.id] && navigator.onLine) setTimeout(function () { pideResumen(x); }, 0);
+        if (x.res && !resumenDe(j) && !resCurso[x.id] && !resFallo[x.id] && navigator.onLine) setTimeout(function () { pideResumen(x); }, 0);
         der += '<p class="nota ficha">' + [[j.medio, j.edicion, meta(x).min && meta(x).min + "\u00a0min de lectura"].filter(Boolean).join("\u00a0· ")].concat(j.notas || [], x.fuera ? ["El documento ya no está en tu carpeta de Drive. Esta es la copia guardada en el dispositivo."] : []).filter(Boolean).map(esc).join("<br>") + "</p>" + resumenH(x, j) + bloques(j.bloques) +
           '<button class="btn' + (l ? " sec" : "") + '" data-leer="' + esc(x.id) + '" data-v="' + (l ? 0 : 1) + '">' + (l ? "Volver a pendientes" : "Marcar como leída") + "</button>" +
           '<button class="btn sec fin" data-fav="' + esc(x.id) + '" data-v="' + (f ? 0 : 1) + '">' + (f ? "Quitar de favoritas" : "Agregar a favoritas") + "</button>" +
@@ -584,6 +612,7 @@
     der = $(".doble>:last-child"); if (der) der.scrollTop = yd;
     scrollTo(0, quieto ? y : r.n ? 0 : clave !== ultima && ultima === r.s + "/d" ? pos[clave] || 0 : 0);
     ultima = clave;
+    if (cita && cita.id !== lecAct) cita = null; else if (cita) muestraCita(false);
     // Cada lectura se reanuda donde quedó
     if (!lecAct) lecPintada = "";
     else if (lecPintada !== lecAct && lecTxt[lecAct]) {
@@ -614,10 +643,12 @@
     if (d.leer) return marcaL(d.leer, d.v === "1");
     if (d.fav) return marcaFav(d.fav, d.v === "1");
     if (d.resume) { if (!navigator.onLine) return toast("Necesitas conexión para generar el resumen."); return pideResumen(porId(d.resume)); }
-    if (d.parrafo) {
-      var pb = document.getElementById("b" + d.parrafo); if (!pb) return;
-      pb.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
-      pb.classList.add("marca"); setTimeout(function () { pb.classList.remove("marca"); }, 2600); return;
+    if (d.cita) {
+      var ci = d.cita.split("."), rj = resumenDe(lecTxt[lecAct]), q = rj && rj.ideas[+ci[0]].c[+ci[1]]; if (!q) return;
+      cita = { id: lecAct, b: q.b, f: q.f }; muestraCita(true);
+      return toast("Idea " + (+ci[0] + 1) + (rj.ideas[+ci[0]].c.length > 1 ? " · cita " + (+ci[1] + 1) + " de " + rj.ideas[+ci[0]].c.length : ""), "Volver a las ideas", function () {
+        cita = null; quitaCita(); var s = document.getElementById("ideas"); if (s) s.scrollIntoView({ behavior: suave(), block: "start" });
+      });
     }
     if (d.vista) { lecVista = d.vista; if (ruta().id) return ir("lecturas", true); pinta(true); scrollTo(0, 0); return; }
     if (d.a === "reintenta") { delete lecErr[d.id]; return pinta(true); }
