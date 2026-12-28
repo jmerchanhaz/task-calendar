@@ -3,7 +3,7 @@
    guardado solo en ese dispositivo. */
 (function () {
   "use strict";
-  var VERSION = "1.6";
+  var VERSION = "1.7";
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var cuerpo = $("#cuerpo"), tabs = $("#tabs"), aviso = $("#aviso");
 
@@ -357,13 +357,24 @@
       }).catch(function (e) { subFallo = e.message; }).then(function () { clearTimeout(t); enviaIdeas.en = null; });
   }
 
-  // Posiciones: [bloque, inicio, fin] sobre el texto visible de cada párrafo
+  // Posiciones: [bloque, inicio, fin] sobre el texto visible de cada párrafo.
+  // Los párrafos del documento van de 0 en adelante; el título y la explicación de cada idea del resumen, en negativo (−6 a −1).
+  function pasajes(ia) { return document.querySelectorAll(ia === undefined ? "article.lectura > [id^=b], #ideas [id^=b]" : ia ? "#ideas [id^=b]" : "article.lectura > [id^=b]"); }
+  function deResumen(i) { return !!i.p[0] && i.p[0][0] < 0; }
+  /** Fuente de lo resaltado en el resumen: deja claro que lo escribió Claude y avisa si lleva una cifra sin comprobar. */
+  function fuenteResumen(p, t) {
+    var k = resumenDe(lecTxt[lecAct]), ns = []; if (!k) return "Resumen de Claude";
+    p.forEach(function (z) { var n = k.ideas.length + Math.floor(z[0] / 2); if (ns.indexOf(n) < 0) ns.push(n); });
+    var du = ns.reduce(function (a, n) { return a.concat((k.ideas[n] || {}).d || []); }, []).filter(function (c, i, a) { return a.indexOf(c) === i && new RegExp("(^|[^\\d.,]|[^\\d][.,])" + c.replace(/[.,]/g, "\\$&") + "(?![.,]?\\d)").test(t); });
+    ns = ns.map(function (n) { return n + 1; });
+    return "Resumen de Claude · " + (ns.length > 1 ? "Ideas " + ns.slice(0, -1).join(", ") + " y " + ns[ns.length - 1] : "Idea " + ns[0]) + (du.length ? " · Cifra sin comprobar: " + du.join(", ") : "");
+  }
   function nodosTexto(el) { var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, o = [], a = 0; while ((n = w.nextNode())) { o.push([n, a, a + n.data.length]); a += n.data.length; } return o; }
   function haySel() { var g = window.getSelection && getSelection(); return !!g && !g.isCollapsed && g.rangeCount > 0 && !!$("article.lectura") && $("article.lectura").contains(g.getRangeAt(0).commonAncestorContainer.nodeType === 1 ? g.getRangeAt(0).commonAncestorContainer : g.getRangeAt(0).commonAncestorContainer.parentNode); }
   function leeSel() {
     if (!haySel()) return null;
     var g = getSelection().getRangeAt(0), out = [], L = /[\p{L}\p{N}]/u;
-    document.querySelectorAll("article.lectura > [id^=b]").forEach(function (el) {
+    pasajes().forEach(function (el) {
       if (!g.intersectsNode(el)) return;
       var ns = nodosTexto(el), tx = el.textContent, a = 0, b = tx.length;
       function pos(nodo, off) {
@@ -391,16 +402,23 @@
   }
   function resalta() {
     var s = subSel, x = s && porId(s.l); if (!x || s.l !== lecAct) return;
-    var p = s.p, antes = [];
-    // Si toca otra idea ya resaltada, se unen en una sola
-    for (var otra = true; otra;) { otra = false; ideas(s.l).forEach(function (i) { if (antes.indexOf(i) < 0 && toca(p, i.p)) { p = une(p, i.p); antes.push(i); otra = true; } }); }
-    var sec = ""; for (var k = p[0][0]; k >= 0; k--) { var h = document.getElementById("b" + k); if (h && /^H[23]$/.test(h.tagName)) { sec = h.textContent.trim(); if (h.tagName === "H3") sec = /^artículo$/i.test(sec) ? "" : cap(sec.toLowerCase()); break; } }
-    var m = meta(x), hoy = Date.now(), n = { id: "r" + hoy.toString(36) + "-" + Math.random().toString(36).slice(2, 8), u: hoy, f: hoy, l: s.l, t: textoDe(p), p: p, s: sec, ti: tituloL(x), au: m.autor || "", me: m.medio || "", ed: m.edicion || "", te: m.tema || "", ur: x.url || "" }, rf = referencia(lecTxt[s.l] || {});
-    n.ot = rf.ot; n.pg = rf.pg;
-    if (!n.t) return;
-    var q = antes.map(function (i) { return quitaIdea(i.id); }).filter(Boolean);
-    cambiaIdea(n); cierraSel(true);
-    toast(q.length ? "Ideas unidas en un solo resaltado" : "Idea resaltada", "Deshacer", function () { quitaIdea(n.id); q.forEach(reponIdea); pinta(true); });
+    var m = meta(x), rf = referencia(lecTxt[s.l] || {}), hechas = [], q = [];
+    // El texto es del autor y el resumen lo escribió Claude: si la selección cruza ambos, se guardan como dos ideas
+    [s.p.filter(function (z) { return z[0] < 0; }), s.p.filter(function (z) { return z[0] >= 0; })].forEach(function (p) {
+      if (!p.length) return;
+      var antes = [], ia = p[0][0] < 0, sec = "";
+      // Si toca otra idea ya resaltada, se unen en una sola
+      for (var otra = true; otra;) { otra = false; ideas(s.l).forEach(function (i) { if (antes.indexOf(i) < 0 && toca(p, i.p)) { p = une(p, i.p); antes.push(i); otra = true; } }); }
+      var t = textoDe(p), hoy = Date.now(); if (!t) return;
+      if (ia) sec = fuenteResumen(p, t);
+      else for (var k = p[0][0]; k >= 0; k--) { var h = document.getElementById("b" + k); if (h && /^H[23]$/.test(h.tagName)) { sec = h.textContent.trim(); if (h.tagName === "H3") sec = /^artículo$/i.test(sec) ? "" : cap(sec.toLowerCase()); break; } }
+      q = q.concat(antes.map(function (i) { return quitaIdea(i.id); }).filter(Boolean));
+      var n = { id: "r" + hoy.toString(36) + "-" + Math.random().toString(36).slice(2, 8), u: hoy, f: hoy, l: s.l, t: t, p: p, s: sec, ti: tituloL(x), au: m.autor || "", me: m.medio || "", ed: m.edicion || "", te: m.tema || "", ur: x.url || "", ot: rf.ot, pg: rf.pg };
+      cambiaIdea(n); hechas.push(n);
+    });
+    if (!hechas.length) return;
+    cierraSel(true);
+    toast(hechas.length > 1 ? "Dos resaltados: uno del resumen y otro del texto" : q.length ? "Ideas unidas en un solo resaltado" : "Idea resaltada", "Deshacer", function () { hechas.forEach(function (n) { quitaIdea(n.id); }); q.forEach(reponIdea); pinta(true); });
   }
   var barraSel = document.createElement("button");
   barraSel.id = "resalta"; barraSel.innerHTML = ico("marcador", 20) + "<span>Resaltar</span>"; document.body.appendChild(barraSel);
@@ -425,7 +443,7 @@
   function dibujaIdeas() {
     ideas(lecAct).forEach(function (i) {
       var p = i.p; if (textoDe(p) !== i.t) p = i.t.split("\n").map(function (t) {
-        var r = null; document.querySelectorAll("article.lectura > [id^=b]").forEach(function (e) { var k = r ? -1 : e.textContent.indexOf(t); if (k >= 0) r = [+e.id.slice(1), k, k + t.length]; }); return r;
+        var r = null; pasajes(deResumen(i)).forEach(function (e) { var k = r ? -1 : e.textContent.indexOf(t); if (k >= 0) r = [+e.id.slice(1), k, k + t.length]; }); return r;
       }).filter(Boolean);
       p.forEach(function (z) {
         var el = document.getElementById("b" + z[0]); if (!el) return;
@@ -717,7 +735,8 @@
   function resumenH(x, j) {
     var k = resumenDe(j);
     if (k) return '<section class="caja ideas" id="ideas"><span class="et azul">Las tres ideas clave</span><ol>' + k.ideas.map(function (i, n) {
-      return '<li><span class="n">' + (n + 1) + "</span><div><h4>" + esc(i.t) + "</h4><p>" + esc(i.x) + "</p>" +
+      var b = 2 * (n - k.ideas.length);
+      return '<li><span class="n">' + (n + 1) + '</span><div><h4 id="b' + b + '">' + esc(i.t) + '</h4><p id="b' + (b + 1) + '">' + esc(i.x) + "</p>" +
         (i.c.length ? '<span class="et gris">Ver en el texto</span>' + i.c.map(function (q, m) { return '<button data-cita="' + n + "." + m + '"><span>«' + esc(q.f.replace(/^[«“"]+|[»”".,;:]+$/g, "")) + "»</span>" + ico("baja", 18) + "</button>"; }).join("") : '<p class="nota">No encontré en el texto la cita de esta idea.</p>') +
         (i.d ? '<p class="nota">Cifra sin comprobar: no aparece en el texto (' + esc(i.d.join(", ")) + ").</p>" : "") + "</div></li>";
     }).join("") + '</ol><p class="nota">Resumen generado por Claude. Puede tener errores: contrástalo con el texto.</p></section>';
@@ -775,7 +794,7 @@
     g.forEach(function (k) {
       var d = datosIdea(k.xs[0]), x = porId(k.l), pie = [d.me, d.ed].filter(Boolean).join("\u00a0· ");
       o += '<section class="grupo"><h2 class="et"><span>' + esc(pie || "Lectura") + '</span><span class="gris">' + una(k.xs.length, "idea", "ideas") + '</span></h2><h3 class="libro">' + esc(d.ti) + "</h3>" + (d.au ? '<p class="mt2">' + esc(d.au) + "</p>" : "") + k.xs.map(function (i) {
-        return '<blockquote class="idea">' + (i.s ? '<span class="et gris">' + esc(i.s) + "</span>" : "") + "<p>" + esc(i.t).replace(/\n/g, "<br>") + '</p><div class="acciones">' + (x ? '<button data-salta="' + esc(i.id) + '">Ver en el texto</button>' : '<span class="gris">La lectura ya no está en la app</span>') + '<button data-quita="' + esc(i.id) + '">Quitar</button></div></blockquote>';
+        return '<blockquote class="idea">' + (i.s ? '<span class="et gris">' + esc(i.s) + "</span>" : "") + "<p>" + esc(i.t).replace(/\n/g, "<br>") + '</p><div class="acciones">' + (x ? '<button data-salta="' + esc(i.id) + '">Ver en el ' + (deResumen(i) ? "resumen" : "texto") + '</button>' : '<span class="gris">La lectura ya no está en la app</span>') + '<button data-quita="' + esc(i.id) + '">Quitar</button></div></blockquote>';
       }).join("") + "</section>";
     });
     return o + "</div>";
@@ -840,9 +859,13 @@
       if (c && (r.id || ancha())) c.scrollTop = f < 0.98 ? f * (c.scrollHeight - c.clientHeight) : 0;
       lecPintada = lecAct;
     }
-    if (subSalta && lecAct && lecTxt[lecAct]) {
+    var si = subSalta && subs[subSalta], sx = si && porId(si.l);
+    if (subSalta && (!si || si.x || (lecAct && lecAct !== si.l))) subSalta = "";
+    // Un resumen generado en otro dispositivo puede estar llegando: se espera antes de saltar
+    var llega = subSalta && deResumen(si) && lecTxt[lecAct] && !resumenDe(lecTxt[lecAct]) && (resCurso[lecAct] || (sx.res && !resFallo[lecAct] && navigator.onLine));
+    if (subSalta && lecAct && lecTxt[lecAct] && !llega) {
       var sa = document.querySelectorAll('[data-idea="' + subSalta + '"]');
-      if (sa.length) { sa[0].scrollIntoView({ block: "center" }); sa.forEach(function (e) { e.classList.add("late"); }); } else toast("Ese pasaje ya no está en el texto: el documento cambió.");
+      if (sa.length) { sa[0].scrollIntoView({ block: "center" }); sa.forEach(function (e) { e.classList.add("late"); }); } else toast(!deResumen(si) ? "Ese pasaje ya no está en el texto: el documento cambió." : resumenDe(lecTxt[lecAct]) ? "Esa idea ya no está en el resumen: se generó de nuevo." : "El resumen de esta lectura no está en este dispositivo.");
       subSalta = "";
     }
   }
