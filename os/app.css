@@ -79,7 +79,18 @@ article .cp b{font-weight:500}
 .filtro{display:grid;grid-template-columns:1.25fr 1.15fr 1fr;border:1.5px solid var(--tinta)}
 .filtro button{min-height:44px;padding:0 4px;text-align:center;border-left:1.5px solid var(--tinta);font-size:calc(15px*var(--z));white-space:nowrap;overflow:hidden}.filtro button:first-child{border-left:0}
 .filtro button[aria-pressed=true]{background:var(--tinta);color:var(--papel)}.filtro span{font:700 calc(13px*var(--z))/1 var(--mono);margin-left:3px}
-.lectura .btn.fin{margin-top:12px}
+.btn.fin{margin-top:12px!important}
+#resalta{position:fixed;z-index:9;left:50%;bottom:calc(76px + var(--sb));transform:translate(-50%,20px);opacity:0;pointer-events:none;transition:.15s;background:var(--azul);color:var(--papel);min-height:52px;padding:0 24px 0 19px;display:flex;align-items:center;gap:11px;font:500 17px/1 var(--sans);-webkit-user-select:none;user-select:none}
+#resalta.ver{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.sub{background:var(--sel);box-shadow:inset 0 -2px 0 var(--azul);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:1px 0;cursor:pointer}
+.sub.late{animation:late 1.6s ease-out}@keyframes late{0%,55%{background:var(--cita)}}
+.fila.resu{align-items:center;gap:12px;border-bottom:1.5px solid var(--tinta);color:var(--azul)}.fila.resu .tt{font-size:calc(18px*var(--z));color:var(--tinta)}.fila.resu .ch{padding:0}
+.cuenta{font:700 calc(14px*var(--z))/1 var(--mono);color:var(--azul)}
+article .fila.resu{border-top:1.5px solid var(--tinta);margin:0 0 26px}.pista{padding-top:0!important}
+.grupo{margin-top:34px}.libro{font:400 calc(24px*var(--z))/1.2 var(--serif);margin-top:14px;text-wrap:balance}.mt2{color:var(--gris);font-size:calc(15px*var(--z));margin-top:5px}
+.idea{margin:20px 0 0;padding:2px 0 0 16px;border-left:3px solid var(--azul)}.idea .et{display:block;margin-bottom:7px;font-size:calc(11px*var(--z))}
+.idea p{font:300 calc(18.5px*var(--z))/1.5 var(--sans)}
+.acciones{display:flex;gap:26px;align-items:center;font-size:calc(15px*var(--z))}.acciones button{color:var(--azul);font-weight:500;min-height:44px}.acciones button:last-child{color:var(--gris);font-weight:400}
 .lectura .btn.resume{margin:0 0 26px}
 article [id^=b],#ideas{scroll-margin-top:calc(var(--st) + 68px)}
 article .marca{box-shadow:-10px 0 0 var(--papel),-13px 0 0 var(--azul)}
@@ -101,13 +112,14 @@ article .li{display:grid;grid-template-columns:auto 1fr;gap:10px}
 article .tabla{overflow-x:auto;margin:0 0 1.2em}article table{border-collapse:collapse;font-size:calc(16px*var(--z));line-height:1.4}
 article td{border:1px solid var(--filete);padding:8px 10px;vertical-align:top;min-width:90px}
 .lectura .btn{margin-top:34px}.lectura>.et:first-child{display:block}
-article .ficha+h3.et{border-top:0;margin-top:0;padding-top:0}
+article .ficha+h3.et,article .fila.resu+h3.et,article .pista+h3.et,article .btn.resume+h3.et{border-top:0;margin-top:0;padding-top:0}
 h2.et .gris{white-space:nowrap}
 
 /* Activación y ajustes */
 label{display:block;margin:22px 0 8px;font-weight:500}
 textarea{width:100%;border:1.5px solid var(--tinta);background:var(--alto);color:var(--tinta);padding:12px;font:400 16px/1.4 var(--mono);border-radius:0;resize:none;min-height:104px;overflow-wrap:anywhere}
 .btn{display:block;width:100%;text-align:center;background:var(--tinta);color:var(--papel);min-height:50px;padding:13px 16px;font-weight:500;margin-top:14px}
+a.btn{text-decoration:none}
 .btn.sec{background:none;color:var(--azul);border:1.5px solid var(--azul)}
 .btn:disabled{opacity:.5}
 .err{color:var(--azul);font-weight:500;margin-top:12px}
@@ -133,7 +145,7 @@ ol.pasos{padding-left:1.3em;margin:14px 0}ol.pasos li{margin:7px 0;padding-left:
   .sin-tabs #cuerpo{padding-left:var(--sl)}
   .col{padding:28px 36px 56px}
   .barra{margin-left:0;padding-left:24px;padding-right:calc(24px + var(--sr))}
-  #aviso{bottom:calc(28px + var(--sb))}
+  #aviso,#resalta{bottom:calc(28px + var(--sb))}
   h1{font-size:calc(46px*var(--z))} article h1{font-size:calc(38px*var(--z))}
 }
 /* Lista y lectura a la vez */

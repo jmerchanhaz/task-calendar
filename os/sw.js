@@ -1,6 +1,6 @@
 // JMH · OS — guarda la app en el dispositivo para que abra sin conexión.
 // Las ediciones no pasan por aquí: las conserva la app en su propio almacenamiento.
-const VERSION = "jmh-os-6";
+const VERSION = "jmh-os-7";
 const BASE = [
   "./", "app.css", "app.js", "manifest.webmanifest",
   "iconos/icono-180.png", "iconos/icono-192.png", "iconos/icono-512.png",
