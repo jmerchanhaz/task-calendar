@@ -75,6 +75,11 @@ article .cp b{font-weight:500}
 
 .abre{flex:1;min-width:0;display:flex;gap:14px;text-decoration:none;color:inherit}
 .fila.lec{gap:8px}
+.fila .fav{margin:-8px -10px -8px 0}.llena svg{fill:currentColor}
+.filtro{display:grid;grid-template-columns:1.25fr 1.15fr 1fr;border:1.5px solid var(--tinta)}
+.filtro button{min-height:44px;padding:0 4px;text-align:center;border-left:1.5px solid var(--tinta);font-size:calc(15px*var(--z));white-space:nowrap;overflow:hidden}.filtro button:first-child{border-left:0}
+.filtro button[aria-pressed=true]{background:var(--tinta);color:var(--papel)}.filtro span{font:700 calc(13px*var(--z))/1 var(--mono);margin-left:3px}
+.lectura .btn.fin{margin-top:12px}
 article .autor{font:300 calc(20px*var(--z))/1.35 var(--serif);color:var(--gris);margin-top:10px}
 article .ficha{padding:0 0 18px;margin-bottom:22px;border-bottom:1px solid var(--filete)}
 article h2:not(.et){font:300 calc(27px*var(--z))/1.18 var(--serif);margin:1.5em 0 .6em;text-wrap:balance}
