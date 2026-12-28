@@ -3,7 +3,7 @@
    guardado solo en ese dispositivo. */
 (function () {
   "use strict";
-  var VERSION = "1.3";
+  var VERSION = "1.4";
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var cuerpo = $("#cuerpo"), tabs = $("#tabs"), aviso = $("#aviso");
 
@@ -26,7 +26,7 @@
   var cfg = lee("cfg", null), hoyEd = lee("ed", null), recibido = lee("rec", 0), leidas = lee("leidas", {});
   var archEd = null, cargando = false, fallo = "";
   // Lecturas: lista y marcas en localStorage; los textos, en la caché del dispositivo (se leen sin conexión)
-  var lec = lee("lec", []), lecCola = lee("lecq", {}), lecPos = lee("lecpos", {}), lecTxt = {}, lecHecho = {}, lecBaja = {}, lecFallo = "", lecAct = "", lecPintada = "", lecErr = {}, favCola = lee("lecfq", {}), lecVista = "pend";
+  var lec = lee("lec", []), lecCola = lee("lecq", {}), lecPos = lee("lecpos", {}), lecTxt = {}, lecHecho = {}, lecBaja = {}, lecFallo = "", lecAct = "", lecPintada = "", lecErr = {}, favCola = lee("lecfq", {}), lecVista = "pend", lecIA = lee("ia", false), resCurso = {}, resFallo = {};
   aplicaTam(lee("tam", 1));
 
   // ── Utilidades ──────────────────────────────────────────────────────────
@@ -83,11 +83,11 @@
     } catch (e) { /* no es una dirección */ }
     return null;
   }
-  function pide(c, params) {
+  function pide(c, params, ms) {
     var u = new URL(c.u);
     u.searchParams.set("key", c.k);
     Object.keys(params).forEach(function (p) { u.searchParams.set(p, params[p]); });
-    var ab = new AbortController(), t = setTimeout(function () { ab.abort(); }, 40000);
+    var ab = new AbortController(), t = setTimeout(function () { ab.abort(); }, ms || 40000);
     return fetch(u.href, { credentials: "omit", cache: "no-store", signal: ab.signal })
       .then(function (r) { if (!r.ok) throw new Error("El servidor respondió " + r.status + "."); return r.json(); })
       .then(function (j) { if (j && j.error) throw new Error(j.error); return j; })
@@ -190,6 +190,7 @@
         if (Array.isArray(j.favoritas)) a.fav = h && h.t > t0 ? h.v : j.favoritas.indexOf(id) >= 0 ? a.fav || "1" : "";
         if (a.meta && esFav(a)) { a.fuera = true; lec.push(a); }
       });
+      lecIA = !!j.ia; guarda("ia", lecIA);
       lecFallo = ""; guardaL();
       Object.keys(lecPos).forEach(function (id) { if (!porId(id)) delete lecPos[id]; });
       conCaja(function (c) { return c.keys().then(function (ks) { 
@@ -203,6 +204,18 @@
       return nuevas;
     }).catch(function (e) { lecFallo = e.message; return 0; });
   }
+  function aCaja(x, j) { return conCaja(function (c) { return c.put(urlTxt(x), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })).then(function () { return true; }); }); }
+  /** Resumen de tres ideas. Se genera una sola vez y queda guardado junto al texto, también sin conexión. */
+  function pideResumen(x) {
+    var j = lecTxt[x.id]; if (!j || resCurso[x.id]) return;
+    resCurso[x.id] = true; delete resFallo[x.id];
+    pide(cfg, { action: "resumen", id: x.id }, 100000).then(function (k) {
+      if (!k || !k.resumen || !Array.isArray(k.resumen.ideas)) throw new Error("El resumen llegó incompleto.");
+      if (k.resumen.m === x.m) { j.resumen = k.resumen; return aCaja(x, j); }
+      throw new Error("El documento cambió en Drive. Sincroniza y vuelve a intentarlo.");
+    }).catch(function (e) { resFallo[x.id] = e.message; }).then(function () { delete resCurso[x.id]; if (lecAct === x.id) pinta(true); });
+    pinta(true);
+  }
   /** Texto de una lectura: de la memoria, del dispositivo o del puente. */
   function texto(x) {
     if (lecTxt[x.id] && lecTxt[x.id].m === x.m && (x.ok || !esFav(x))) return Promise.resolve(lecTxt[x.id]);
@@ -213,7 +226,7 @@
       return pide(cfg, { action: "lectura", id: x.id }).then(function (j) {
         if (!j || !Array.isArray(j.bloques)) throw new Error("La lectura llegó incompleta.");
         x.m = j.m || x.m;
-        return conCaja(function (c) { return c.put(urlTxt(x), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })).then(function () { return true; }); }).then(function (ok) { x.ok = ok === true; return j; });
+        return aCaja(x, j).then(function (ok) { x.ok = ok === true; return j; });
       }, function (e) {
         // Sin la versión nueva, sirve la copia anterior que siga en el dispositivo
         return conCaja(function (c) { return c.keys().then(function (ks) { var q = ks.filter(function (z) { return idTxt(z.url) === x.id; })[0]; return q ? c.match(q) : null; }); })
@@ -463,7 +476,9 @@
     }).join("");
   }
   function bloques(bs) {
-    return (bs || []).map(function (b) {
+    return (bs || []).map(function (b, i) { return bloqueH(b).replace(/^<\w+/, function (t) { return t + ' id="b' + i + '"'; }); }).join("");
+  }
+  function bloqueH(b) {
       switch (b[0]) {
         case "h": return "<h2>" + rico(b[1]) + "</h2>";
         case "e": return '<h3 class="et azul">' + rico(b[1]) + "</h3>";
@@ -473,7 +488,15 @@
         case "img": return '<p class="nota">El documento original tiene aquí una imagen que la app no muestra.</p>';
         default: return '<p class="cp">' + rico(b[1]) + "</p>";
       }
-    }).join("");
+  }
+  function resumenH(x, j) {
+    var k = j.resumen;
+    if (k) return '<section class="caja ideas"><span class="et azul">Las tres ideas clave</span><ol>' + k.ideas.map(function (i, n) {
+      return '<li><span class="n">' + (n + 1) + "</span><div><h4>" + esc(i.t) + "</h4><p>" + esc(i.x) + "</p>" + (i.b >= 0 ? '<button data-parrafo="' + (+i.b) + '">Ver en el texto</button>' : "") + "</div></li>";
+    }).join("") + '</ol><p class="nota">Resumen generado por Claude. Puede tener errores: contrástalo con el texto.</p></section>';
+    if (resCurso[x.id]) return '<div class="banda ideas-curso" role="status">Claude está leyendo el texto. Suele tardar menos de un minuto; puedes seguir leyendo.</div>';
+    if (!lecIA && !x.res) return "";
+    return (resFallo[x.id] ? '<div class="banda">' + esc(resFallo[x.id]) + "</div>" : "") + '<button class="btn sec resume" data-resume="' + esc(x.id) + '">' + (resFallo[x.id] ? "Reintentar el resumen" : "Resumir en tres ideas") + "</button>";
   }
   function vLecturas(id) {
     var xs = enVista(), x = id ? porId(id) : null, np = pendientes().length, fs = favoritas(), nl = leidasL().length;
@@ -499,7 +522,9 @@
       der += '<div class="barra"><button class="ico volver" data-a="atras" data-dest="lecturas" aria-label="Volver a la lista">' + ico("volver") + '</button><span class="t sel-t">' + (i >= 0 ? i + 1 + " de " + xs.length : l ? "Leída" : "Lectura") + "</span>" + botonFav(x) + botonLeida(x, "ico") +
         '</div><article class="col lectura"><span class="et azul">' + esc([m.n, m.dia, m.tema].filter(Boolean).join(" · ") || "Lectura") + "</span><h1>" + esc(tituloL(x)) + "</h1>" + (pie ? '<p class="autor">' + esc(pie) + "</p>" : "") + '<div class="regla"></div>';
       if (j) {
-        der += '<p class="nota ficha">' + [[j.medio, j.edicion, meta(x).min && meta(x).min + "\u00a0min de lectura"].filter(Boolean).join("\u00a0· ")].concat(j.notas || [], x.fuera ? ["El documento ya no está en tu carpeta de Drive. Esta es la copia guardada en el dispositivo."] : []).filter(Boolean).map(esc).join("<br>") + "</p>" + bloques(j.bloques) +
+        // Si otro dispositivo ya lo generó, se trae sin costo
+        if (x.res && !j.resumen && !resCurso[x.id] && !resFallo[x.id] && navigator.onLine) setTimeout(function () { pideResumen(x); }, 0);
+        der += '<p class="nota ficha">' + [[j.medio, j.edicion, meta(x).min && meta(x).min + "\u00a0min de lectura"].filter(Boolean).join("\u00a0· ")].concat(j.notas || [], x.fuera ? ["El documento ya no está en tu carpeta de Drive. Esta es la copia guardada en el dispositivo."] : []).filter(Boolean).map(esc).join("<br>") + "</p>" + resumenH(x, j) + bloques(j.bloques) +
           '<button class="btn' + (l ? " sec" : "") + '" data-leer="' + esc(x.id) + '" data-v="' + (l ? 0 : 1) + '">' + (l ? "Volver a pendientes" : "Marcar como leída") + "</button>" +
           '<button class="btn sec fin" data-fav="' + esc(x.id) + '" data-v="' + (f ? 0 : 1) + '">' + (f ? "Quitar de favoritas" : "Agregar a favoritas") + "</button>" +
           (sg ? '<div class="sig"><span></span><button data-ir="lecturas/' + esc(sg.id) + '" data-rep><span class="et">Siguiente</span>' + esc(tituloL(sg)) + "</button></div>" : "");
@@ -588,6 +613,12 @@
     if (d.hecha) return completa(d.hecha);
     if (d.leer) return marcaL(d.leer, d.v === "1");
     if (d.fav) return marcaFav(d.fav, d.v === "1");
+    if (d.resume) { if (!navigator.onLine) return toast("Necesitas conexión para generar el resumen."); return pideResumen(porId(d.resume)); }
+    if (d.parrafo) {
+      var pb = document.getElementById("b" + d.parrafo); if (!pb) return;
+      pb.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
+      pb.classList.add("marca"); setTimeout(function () { pb.classList.remove("marca"); }, 2600); return;
+    }
     if (d.vista) { lecVista = d.vista; if (ruta().id) return ir("lecturas", true); pinta(true); scrollTo(0, 0); return; }
     if (d.a === "reintenta") { delete lecErr[d.id]; return pinta(true); }
     if (d.arch) { archEd = d.arch === ((hoyEd || {}).fecha_texto || (hoyEd || {}).fecha) ? null : lee("arch." + d.arch, null); return ir(d.sec || "inicio"); }
@@ -598,7 +629,7 @@
     if (d.a === "comparte") return comparte();
     if (d.a === "activar") return activa(b);
     if (d.a === "salir") {
-      if (b.dataset.ok) { try { Object.keys(localStorage).filter(function (k) { return k.indexOf(K) === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* nada */ } cfg = hoyEd = archEd = null; recibido = 0; leidas = {}; lec = []; lecCola = MARCA.leida.q = {}; favCola = MARCA.fav.q = {}; lecVista = "pend"; lecPos = {}; lecTxt = {}; lecHecho = {}; lecFallo = ""; try { if (window.caches) caches.delete(CAJA); } catch (e) { /* nada */ } aplicaTam(1); return ir("inicio"); }
+      if (b.dataset.ok) { try { Object.keys(localStorage).filter(function (k) { return k.indexOf(K) === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* nada */ } cfg = hoyEd = archEd = null; recibido = 0; leidas = {}; lec = []; lecCola = MARCA.leida.q = {}; favCola = MARCA.fav.q = {}; lecVista = "pend"; lecPos = {}; lecTxt = {}; lecHecho = {}; lecFallo = ""; lecIA = false; resCurso = {}; resFallo = {}; try { if (window.caches) caches.delete(CAJA); } catch (e) { /* nada */ } aplicaTam(1); return ir("inicio"); }
       b.dataset.ok = 1; b.textContent = "Toca otra vez para confirmar";
     }
   });

@@ -80,6 +80,15 @@ article .cp b{font-weight:500}
 .filtro button{min-height:44px;padding:0 4px;text-align:center;border-left:1.5px solid var(--tinta);font-size:calc(15px*var(--z));white-space:nowrap;overflow:hidden}.filtro button:first-child{border-left:0}
 .filtro button[aria-pressed=true]{background:var(--tinta);color:var(--papel)}.filtro span{font:700 calc(13px*var(--z))/1 var(--mono);margin-left:3px}
 .lectura .btn.fin{margin-top:12px}
+.lectura .btn.resume{margin:0 0 26px}
+article [id^=b]{scroll-margin-top:calc(var(--st) + 68px)}
+article .marca{background:var(--sel);box-shadow:-10px 0 0 var(--sel),10px 0 0 var(--sel);transition:background .4s}
+.ideas{margin:0 0 30px;padding-bottom:4px}.ideas ol{list-style:none;margin:4px 0 0;padding:0}
+.ideas li{display:grid;grid-template-columns:auto 1fr;gap:14px;padding:15px 0 13px;border-bottom:1px solid var(--filete)}
+.ideas .n{font:300 calc(30px*var(--z))/.95 var(--serif);color:var(--azul);font-variant-numeric:lining-nums}
+.ideas h4{margin:0;font:400 calc(20px*var(--z))/1.25 var(--serif);text-wrap:pretty}
+.caja.ideas li p{font:300 calc(17px*var(--z))/1.5 var(--sans);margin-top:6px}.ideas li button{color:var(--azul);font-size:calc(15px*var(--z));font-weight:500;padding:9px 0 5px}
+.caja.ideas .nota{font:400 calc(14px*var(--z))/1.4 var(--sans);margin:0;padding:11px 0}
 article .autor{font:300 calc(20px*var(--z))/1.35 var(--serif);color:var(--gris);margin-top:10px}
 article .ficha{padding:0 0 18px;margin-bottom:22px;border-bottom:1px solid var(--filete)}
 article h2:not(.et){font:300 calc(27px*var(--z))/1.18 var(--serif);margin:1.5em 0 .6em;text-wrap:balance}
