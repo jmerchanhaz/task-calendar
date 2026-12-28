@@ -3,7 +3,7 @@
    guardado solo en ese dispositivo. */
 (function () {
   "use strict";
-  var VERSION = "1.7";
+  var VERSION = "1.8";
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var cuerpo = $("#cuerpo"), tabs = $("#tabs"), aviso = $("#aviso");
 
@@ -60,6 +60,7 @@
     tablero: '<path d="M4 6.500l1.500 1.500L8 5M4 13l1.500 1.500L8 11.500M4 19.500 5.500 21 8 18M11.500 6.500H20M11.500 13H20M11.500 19.500H20"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     recarga: '<path d="M20 5v5h-5M4 19v-5h5M19 10a7.500 7.500 0 0 0-13.500-2M5 14a7.500 7.500 0 0 0 13.500 2"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     marcador: '<path d="M14.500 4.500 19.500 9.500 11 18H6v-5zM4 21h16"/>',
     volver: '<path d="M14.500 5 8 12l6.500 7"/>', sigue: '<path d="m9.500 5 6.500 7-6.500 7"/>',
     comparte: '<path d="M12 15V3.500M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>',
@@ -544,8 +545,10 @@
   }
 
   // ── Piezas ──────────────────────────────────────────────────────────────
+  /** Solo se ve en el iPad, donde el menú se oculta al abrir una sección. */
+  function botonMenu() { return '<button class="ico men" data-a="menu" aria-controls="tabs" aria-expanded="' + menuAb + '" aria-label="Menú">' + ico("menu", 24) + "</button>"; }
   function cab(kick, tit, sub) {
-    return '<header><div class="cab"><span class="et gris">' + esc(kick) + '</span><span class="acc">' +
+    return '<header><div class="cab">' + botonMenu() + '<span class="et gris">' + esc(kick) + '</span><span class="acc">' +
       '<button class="ico' + (cargando ? " gira" : "") + '" data-a="sync" aria-label="Actualizar">' + ico("recarga") + "</button>" +
       '<button class="ico aj" data-ir="ajustes" aria-label="Ajustes">' + ico("ajustes") + "</button></span></div>" +
       "<h1>" + esc(tit) + '</h1><div class="regla"></div>' + (sub || "") + "</header>";
@@ -612,7 +615,7 @@
   }
 
   function detalle(tipo, i, total, titulo, cuerpoH, ant, sig) {
-    return '<div class="barra"><button class="ico volver" data-a="atras" data-dest="' + tipo + '" aria-label="Volver a la lista">' + ico("volver") + '</button><span class="t sel-t">' + (i + 1) + " de " + total +
+    return '<div class="barra">' + botonMenu() + '<button class="ico volver" data-a="atras" data-dest="' + tipo + '" aria-label="Volver a la lista">' + ico("volver") + '</button><span class="t sel-t">' + (i + 1) + " de " + total +
       '</span><button class="ico" data-a="comparte" aria-label="Compartir">' + ico("comparte") + '</button></div><article class="col">' + cuerpoH +
       '<div class="sig">' + (ant ? '<button data-ir="' + tipo + "/" + i + '" data-rep><span class="et">Anterior</span>' + esc(ant) + "</button>" : "<span></span>") +
       (sig ? '<button data-ir="' + tipo + "/" + (i + 2) + '" data-rep><span class="et">Siguiente</span>' + esc(sig) + "</button>" : "") + "</div></article>";
@@ -766,7 +769,7 @@
     if (x) {
       lecAct = x.id;
       var j = lecTxt[x.id] && lecTxt[x.id].m === x.m ? lecTxt[x.id] : null, m = j || meta(x), l = esLeida(x), f = esFav(x), i = xs.indexOf(x), sg = i >= 0 && xs[i + 1] && xs[i + 1].legible ? xs[i + 1] : null, pie = m.autor || m.bajada;
-      der += '<div class="barra"><button class="ico volver" data-a="atras" data-dest="' + esc(subDesde || "lecturas") + '" aria-label="' + (subDesde ? "Volver a las ideas resaltadas" : "Volver a la lista") + '">' + ico("volver") + '</button><span class="t sel-t">' + (i >= 0 ? i + 1 + " de " + xs.length : l ? "Leída" : "Lectura") + "</span>" + botonFav(x) + botonLeida(x, "ico") +
+      der += '<div class="barra">' + botonMenu() + '<button class="ico volver" data-a="atras" data-dest="' + esc(subDesde || "lecturas") + '" aria-label="' + (subDesde ? "Volver a las ideas resaltadas" : "Volver a la lista") + '">' + ico("volver") + '</button><span class="t sel-t">' + (i >= 0 ? i + 1 + " de " + xs.length : l ? "Leída" : "Lectura") + "</span>" + botonFav(x) + botonLeida(x, "ico") +
         '</div><article class="col lectura"><span class="et azul">' + esc([m.n, m.dia, m.tema].filter(Boolean).join(" · ") || "Lectura") + "</span><h1>" + esc(tituloL(x)) + "</h1>" + (pie ? '<p class="autor">' + esc(pie) + "</p>" : "") + '<div class="regla"></div>';
       if (j) {
         // Si otro dispositivo ya lo generó, se trae sin costo
@@ -830,19 +833,33 @@
   function ir(d, rep) {
     if (rep) { history.replaceState(null, "", "#/" + d); pinta(); } else if (location.hash === "#/" + d) { pinta(); } else location.hash = "#/" + d;
   }
-  var pos = {}, ultima = "";
+  var pos = {}, ultima = "", menuAb = false;
+  // iPad: Inicio muestra el menú; en las demás secciones se oculta y vuelve, por encima, con el botón ☰
+  var velo = document.createElement("div"); velo.id = "velo"; document.body.appendChild(velo);
+  velo.addEventListener("click", function (e) { e.stopPropagation(); abreMenu(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && menuAb) abreMenu(false); });
+  function abreMenu(v) {
+    menuAb = v; document.body.classList.toggle("menu", v);
+    document.querySelectorAll(".men").forEach(function (b) { b.setAttribute("aria-expanded", v); });
+    var f = v ? $("[aria-current]", tabs) || $("button", tabs) : Array.from(document.querySelectorAll(".men")).filter(function (b) { return b.offsetWidth; })[0];
+    if (f) f.focus({ preventScroll: true });
+  }
   function pinta(quieto) {
     // Mientras se selecciona texto no se redibuja: se perdería la selección
     if (quieto && subSel && haySel()) { pintaDespues = true; return; }
     if (!quieto && subSel) { subSel = null; barraSel.className = ""; }
     if (!cfg) { document.body.className = "sin-tabs"; cuerpo.innerHTML = vActiva(); return; }
-    document.body.className = "";
-    var r = ruta(), clave = r.s + (r.n ? "/d" : "");
+    if (!quieto) menuAb = false;
+    var r = ruta(), VISTAS = { noticias: vNoticias, registro: vRegistro, agenda: vAgenda, tablero: vTablero, lecturas: vLecturas, resaltados: vResaltados, archivo: vArchivo, ajustes: vAjustes };
+    // Al abrir la app directamente en una sección, el menú ya aparece oculto, sin animación
+    if (!ultima) { tabs.style.transition = "none"; setTimeout(function () { tabs.style.transition = ""; }, 60); }
+    document.body.className = VISTAS[r.s] ? "seccion" + (menuAb ? " menu" : "") : "";
+    var clave = r.s + (r.n ? "/d" : "");
     if (!quieto && ultima) pos[ultima] = scrollY;
     var izq = $(".doble>:first-child"), yi = izq && ultima.split("/")[0] === r.s ? izq.scrollTop : 0, der = $(".doble>:last-child"), yd = quieto && der ? der.scrollTop : 0, y = scrollY;
     lecAct = "";
     if (!hoyEd && ["ajustes", "lecturas", "resaltados"].indexOf(r.s) < 0) cuerpo.innerHTML = '<div class="col">' + cab("JMH · OS", cargando ? "Cargando tu edición" : "Sin edición", cargando ? "" : banda()) + "</div>";
-    else cuerpo.innerHTML = ({ noticias: vNoticias, registro: vRegistro, agenda: vAgenda, tablero: vTablero, lecturas: vLecturas, resaltados: vResaltados, archivo: vArchivo, ajustes: vAjustes }[r.s] || vInicio)(r.s === "lecturas" || r.s === "resaltados" ? r.id : r.n);
+    else cuerpo.innerHTML = (VISTAS[r.s] || vInicio)(r.s === "lecturas" || r.s === "resaltados" ? r.id : r.n);
     tabs.innerHTML = '<div class="marca">JMH · OS<i></i></div>' + SEC.map(function (s) { return '<button data-ir="' + s[0] + '"' + (r.s === s[0] || (s[0] === "inicio" && r.s === "archivo") || (s[0] === "lecturas" && r.s === "resaltados") ? ' aria-current="page"' : "") + ">" + ico(s[0]) + "<span>" + s[1] + "</span></button>"; }).join("") +
       '<button class="extra" data-ir="ajustes"' + (r.s === "ajustes" ? ' aria-current="page"' : "") + ">" + ico("ajustes") + "<span>Ajustes</span></button>";
     izq = $(".doble>:first-child"); if (izq) izq.scrollTop = yi;
@@ -907,6 +924,7 @@
     if (d.a === "reintenta") { delete lecErr[d.id]; return pinta(true); }
     if (d.arch) { archEd = d.arch === ((hoyEd || {}).fecha_texto || (hoyEd || {}).fecha) ? null : lee("arch." + d.arch, null); return ir(d.sec || "inicio"); }
     if (d.tam) { guarda("tam", +d.tam); aplicaTam(+d.tam); return pinta(true); }
+    if (d.a === "menu") return abreMenu(!menuAb);
     if (d.a === "sync") return sincroniza(true);
     if (d.a === "hoy") { archEd = null; return ir("inicio"); }
     if (d.a === "atras") return ir(d.dest, true);

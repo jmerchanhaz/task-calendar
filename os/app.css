@@ -131,6 +131,7 @@ ol.pasos{padding-left:1.3em;margin:14px 0}ol.pasos li{margin:7px 0;padding-left:
 #aviso.ver{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #aviso button{color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:500;padding:11px 8px}
 #aviso:empty{display:none}
+.men,#velo{display:none}
 
 /* iPad y pantallas anchas: secciones a la izquierda */
 @media(min-width:744px){
@@ -147,6 +148,21 @@ ol.pasos{padding-left:1.3em;margin:14px 0}ol.pasos li{margin:7px 0;padding-left:
   .barra{margin-left:0;padding-left:24px;padding-right:calc(24px + var(--sr))}
   #aviso,#resalta{bottom:calc(28px + var(--sb))}
   h1{font-size:calc(46px*var(--z))} article h1{font-size:calc(38px*var(--z))}
+
+  /* Dentro de una sección el menú se oculta; el botón ☰ lo trae por encima del contenido */
+  .seccion #cuerpo{padding-left:var(--sl);overflow-x:clip}
+  .seccion #tabs{z-index:8;transform:translateX(-102%);visibility:hidden;transition:transform .22s ease-out,visibility 0s .22s}
+  .seccion.menu #tabs{transform:none;visibility:visible;transition:transform .22s ease-out}
+  #velo{display:block;position:fixed;z-index:7;inset:0;background:#0A0A0A;opacity:0;pointer-events:none;transition:opacity .22s;touch-action:none}
+  .menu #velo{opacity:.34;pointer-events:auto}
+  .seccion .men{display:grid;color:var(--tinta)}
+  /* La franja superior queda fija para tener siempre a mano el menú */
+  .seccion header{display:contents}
+  .seccion .cab{position:sticky;top:0;z-index:4;align-items:center;min-height:49.5px;padding:calc(var(--st) + 2px) 0 3.5px;margin:calc(-28px - var(--st)) 0 24px}
+  .seccion .cab::before{content:"";position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:var(--papel);border-bottom:1.5px solid var(--tinta)}
+  .seccion .cab .men{position:absolute;left:calc(50% - 50vw + 14px + var(--sl))}
+  .seccion .cab .acc{position:absolute;right:calc(50% - 50vw + 14px + var(--sr));margin:0}
+  .seccion .barra{padding-left:calc(14px + var(--sl));padding-right:calc(14px + var(--sr))}
 }
 /* Lista y lectura a la vez */
 .lista-vacia{display:none}
@@ -157,6 +173,12 @@ ol.pasos{padding-left:1.3em;margin:14px 0}ol.pasos li{margin:7px 0;padding-left:
   .doble .col{padding:28px 28px 48px;margin:0;max-width:none}.doble article.col{max-width:720px;margin:0 auto;padding:28px 40px 56px}
   .doble h1{font-size:calc(34px*var(--z))}
   .doble .barra{margin:0;padding:2px 24px}.doble .volver{visibility:hidden}
+  .seccion .doble{grid-template-columns:clamp(330px,36%,440px) 1fr}
+  .seccion .doble .cab{min-height:0;padding:2px 14px;margin:-28px -28px 24px;background:var(--papel);border-bottom:1.5px solid var(--tinta)}
+  .seccion .doble .cab::before{display:none}
+  .seccion .doble .cab .men{position:static}
+  .seccion .doble .cab .acc{position:static;margin-left:auto}
+  .seccion .doble .barra{padding:2px 14px 2px 24px}.seccion .doble .barra .men{display:none}
   .inicio{max-width:1060px}
   .inicio .dos{display:grid;grid-template-columns:1fr 1fr;gap:0 44px}
 }
