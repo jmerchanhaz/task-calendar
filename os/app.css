@@ -185,3 +185,26 @@ ol.pasos{padding-left:1.3em;margin:14px 0}ol.pasos li{margin:7px 0;padding-left:
 @media(max-width:999px){.doble.con-detalle>:first-child{display:none}.doble:not(.con-detalle)>:last-child{display:none}}
 @media(max-width:374px){.sen span{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:2s!important;transition:none!important}}
+
+/* Kindle: tinta electrónica. Blanco y negro puros, sin animaciones y con barra para pasar página. */
+html.kindle{color-scheme:light;--papel:#FFF;--alto:#FFF;--tinta:#000;--azul:#000;--gris:#333;--filete:#777;--sel:#E4E4E4;--cita:#C8C8C8;background:#FFF}
+.kindle *{animation:none!important;transition:none!important}
+.kindle body{font-weight:400}
+.kindle #cuerpo{padding-bottom:112px;min-height:0}
+.kindle #tabs{top:auto;right:0;bottom:0;left:0}
+.kindle #tabs button[aria-current]{background:#000;color:#FFF}
+.kindle .sin-tabs #cuerpo{padding-bottom:56px}
+#pag{display:none}
+.kindle #pag{position:fixed;z-index:5;left:0;right:0;bottom:59.5px;height:44px;display:flex;align-items:center;justify-content:space-between;background:#FFF;border-top:1.5px solid #000}
+.kindle .sin-tabs #pag{bottom:0}
+.kindle #pag button{height:42px;width:38%;padding:0 20px;font-weight:500}.kindle #pag button:last-child{text-align:right}.kindle #pag button:disabled{color:#999}
+.kindle #pag span{font:700 13px/1 var(--mono);white-space:nowrap}
+.kindle #aviso,.kindle #resalta{bottom:112px}
+.kindle article .cp,.kindle .idea p,.kindle .caja.ideas li p{font-weight:400}
+.kindle .sub{background:#DDD}
+.kindle textarea{overflow-wrap:break-word;word-break:break-all}
+.kindle .fila[aria-current]{box-shadow:none}
+.kindle .foco{font-weight:500;text-decoration:underline}
+.kindle ::selection{background:#000;color:#FFF}
+.sin-gap .fila>*+*,.sin-gap .barra>*+*,.sin-gap #aviso>*+*,.sin-gap #resalta>*+*,.sin-gap .abre>*+*,.sin-gap .acciones>*+*,.sin-gap .opc>*+*,.sin-gap .lk>*+*{margin-left:12px}
+.sin-gap #tabs button svg{margin-bottom:5px}

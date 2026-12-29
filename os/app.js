@@ -3,12 +3,14 @@
    guardado solo en ese dispositivo. */
 (function () {
   "use strict";
-  var VERSION = "1.8";
+  var VERSION = "1.9";
+  // El código de activación nunca debe viajar ni escribirse en una página sin cifrar
+  if (location.protocol === "http:" && !/^(localhost|127\.)/.test(location.hostname)) { location.replace("https:" + location.href.slice(5)); return; }
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var cuerpo = $("#cuerpo"), tabs = $("#tabs"), aviso = $("#aviso");
 
   // ── Almacenamiento local ────────────────────────────────────────────────
-  var K = "jmhos.";
+  var K = "jmhos.", codigoDado = "";
   function lee(k, d) { try { var v = localStorage.getItem(K + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
   function guarda(k, v) { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   function borra(k) { try { localStorage.removeItem(K + k); } catch (e) { /* nada */ } }
@@ -29,6 +31,18 @@
   var lec = lee("lec", []), lecCola = lee("lecq", {}), lecPos = lee("lecpos", {}), lecTxt = {}, lecHecho = {}, lecBaja = {}, lecFallo = "", lecAct = "", lecPintada = "", lecErr = {}, favCola = lee("lecfq", {}), lecVista = "pend", lecIA = lee("ia", false), resCurso = {}, resFallo = {}, cita = null;
   // Ideas resaltadas: id → {l lectura, t texto, p [[bloque, inicio, fin]…], u último cambio, x quitada}
   var subs = lee("subs", {}), subPend = lee("subp", {}), subRev = lee("subr", ""), subSel = null, subSalta = "", subDesde = "", subFallo = "", subXls = lee("subx", ""), pintaDespues = false;
+  // Modo Kindle: tinta electrónica, sin animaciones y con botones para pasar página. Se activa con #kindle (el lanzador) o al reconocer el navegador.
+  var mk = /^#kindle(?:=(.*))?$/.exec(location.hash);
+  if (mk) { guarda("kindle", 1); try { codigoDado = decodeURIComponent(mk[1] || ""); } catch (e) { /* enlace mal copiado */ } history.replaceState(null, "", location.pathname + location.search); }
+  if (/[?&]kindle\b/.test(location.search)) guarda("kindle", 1);
+  var KINDLE = !!lee("kindle", 0) || /Kindle|X11; (?:U; )?Linux (?:armv7l|aarch64)/.test(navigator.userAgent), elige = null;
+  if (KINDLE) {
+    document.documentElement.classList.add("kindle");
+    (function () { // navegadores antiguos: sin separación automática entre elementos en fila
+      var d = document.createElement("div"); d.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden"; d.appendChild(document.createElement("i")); d.appendChild(document.createElement("i"));
+      document.body.appendChild(d); if (d.scrollHeight !== 1) document.documentElement.classList.add("sin-gap"); document.body.removeChild(d);
+    })();
+  }
   aplicaTam(lee("tam", 1));
 
   // ── Utilidades ──────────────────────────────────────────────────────────
@@ -211,7 +225,7 @@
   }
   function aCaja(x, j) { return conCaja(function (c) { return c.put(urlTxt(x), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })).then(function () { return true; }); }); }
   /** Resumen de tres ideas. Se genera una sola vez y queda guardado junto al texto, también sin conexión. */
-  function suave() { return matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"; }
+  function suave() { return KINDLE || matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"; }
   function quitaCita() {
     document.querySelectorAll("article .marca").forEach(function (e) { e.classList.remove("marca"); });
     document.querySelectorAll("article mark").forEach(function (m) { var p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); });
@@ -429,7 +443,44 @@
   barraSel.addEventListener("click", function (e) { e.stopPropagation(); subSel = subSel || selToque; selToque = null; resalta(); });
   function cierraSel(suelta) {
     if (suelta && window.getSelection) getSelection().removeAllRanges();
-    subSel = null; barraSel.className = ""; pintaDespues = false; pinta(true);
+    subSel = null; elige = null; barraSel.className = ""; pintaDespues = false; pinta(true);
+  }
+  // ── Kindle ──────────────────────────────────────────────────────────────
+  /** Resaltar con dos toques: primera y última palabra. Entre ambos se puede pasar de página. */
+  function palabraEn(x, y) {
+    var g = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null, n = g && g.startContainer, a, b, L = /[^\s]/;
+    if (!n || n.nodeType !== 3) return null;
+    a = b = Math.min(g.startOffset, n.data.length - 1);
+    if (a < 0) return null;
+    if (!L.test(n.data[a]) && a > 0) a = b = a - 1;
+    if (!L.test(n.data[a])) return null;
+    while (a > 0 && L.test(n.data[a - 1])) a--;
+    while (b < n.data.length && L.test(n.data[b])) b++;
+    return { n: n, a: a, b: b };
+  }
+  function tocaPalabra(ev) {
+    var z = ev.target.closest("article.lectura [id^=b]"); if (!z || ev.target.closest("button")) return false;
+    var p = palabraEn(ev.clientX, ev.clientY); if (!p) return true;
+    var o = elige.n && document.contains(elige.n) ? elige : p, g = document.createRange(), q = document.createRange();
+    if (o === p) elige = p;
+    q.setStart(o.n, o.a);
+    if (q.comparePoint(p.n, p.a) >= 0) { g.setStart(o.n, o.a); g.setEnd(p.n, p.b); } else { g.setStart(p.n, p.a); g.setEnd(o.n, o.b); }
+    var s = getSelection(); s.removeAllRanges(); s.addRange(g);
+    if (o === p) toast("Ahora toca la última palabra"); else aviso.className = "";
+    return true;
+  }
+  if (KINDLE) {
+    var pag = document.createElement("div"); pag.id = "pag"; pag.innerHTML = '<button data-p="-1">Subir</button><span></span><button data-p="1">Bajar</button>';
+    document.body.appendChild(pag);
+    var cuentaPag = function () {
+      var h = document.scrollingElement, b = document.querySelector(".barra"), paso = Math.max(120, innerHeight - (cfg ? 104 : 46) - (b ? b.offsetHeight : 0) - 34);
+      var tot = Math.max(1, Math.ceil((h.scrollHeight - innerHeight) / paso) + 1), ac = h.scrollTop + innerHeight >= h.scrollHeight - 4 ? tot : Math.min(tot, Math.floor(h.scrollTop / paso + 0.5) + 1);
+      $("span", pag).textContent = ac + " de " + tot; pag.children[0].disabled = h.scrollTop < 4; pag.children[2].disabled = ac === tot; return paso;
+    };
+    pag.addEventListener("click", function (e) { e.stopPropagation(); var b = e.target.closest("button"); if (b) { scrollTo(0, document.scrollingElement.scrollTop + b.dataset.p * cuentaPag()); cuentaPag(); } });
+    var relojPag; addEventListener("scroll", function () { clearTimeout(relojPag); relojPag = setTimeout(cuentaPag, 120); });
+    addEventListener("resize", cuentaPag);
+    new MutationObserver(function () { clearTimeout(relojPag); relojPag = setTimeout(cuentaPag, 60); }).observe(cuerpo, { childList: true });
   }
   var relojSel;
   document.addEventListener("selectionchange", function () {
@@ -616,7 +667,7 @@
 
   function detalle(tipo, i, total, titulo, cuerpoH, ant, sig) {
     return '<div class="barra">' + botonMenu() + '<button class="ico volver" data-a="atras" data-dest="' + tipo + '" aria-label="Volver a la lista">' + ico("volver") + '</button><span class="t sel-t">' + (i + 1) + " de " + total +
-      '</span><button class="ico" data-a="comparte" aria-label="Compartir">' + ico("comparte") + '</button></div><article class="col">' + cuerpoH +
+      '</span>' + (KINDLE ? '<span class="ico"></span>' : '<button class="ico" data-a="comparte" aria-label="Compartir">' + ico("comparte") + "</button>") + '</div><article class="col">' + cuerpoH +
       '<div class="sig">' + (ant ? '<button data-ir="' + tipo + "/" + i + '" data-rep><span class="et">Anterior</span>' + esc(ant) + "</button>" : "<span></span>") +
       (sig ? '<button data-ir="' + tipo + "/" + (i + 2) + '" data-rep><span class="et">Siguiente</span>' + esc(sig) + "</button>" : "") + "</div></article>";
   }
@@ -769,12 +820,12 @@
     if (x) {
       lecAct = x.id;
       var j = lecTxt[x.id] && lecTxt[x.id].m === x.m ? lecTxt[x.id] : null, m = j || meta(x), l = esLeida(x), f = esFav(x), i = xs.indexOf(x), sg = i >= 0 && xs[i + 1] && xs[i + 1].legible ? xs[i + 1] : null, pie = m.autor || m.bajada;
-      der += '<div class="barra">' + botonMenu() + '<button class="ico volver" data-a="atras" data-dest="' + esc(subDesde || "lecturas") + '" aria-label="' + (subDesde ? "Volver a las ideas resaltadas" : "Volver a la lista") + '">' + ico("volver") + '</button><span class="t sel-t">' + (i >= 0 ? i + 1 + " de " + xs.length : l ? "Leída" : "Lectura") + "</span>" + botonFav(x) + botonLeida(x, "ico") +
+      der += '<div class="barra">' + botonMenu() + '<button class="ico volver" data-a="atras" data-dest="' + esc(subDesde || "lecturas") + '" aria-label="' + (subDesde ? "Volver a las ideas resaltadas" : "Volver a la lista") + '">' + ico("volver") + '</button><span class="t sel-t">' + (i >= 0 ? i + 1 + " de " + xs.length : l ? "Leída" : "Lectura") + "</span>" + (KINDLE && j ? '<button class="ico' + (elige ? " llena" : "") + '" data-a="elige" aria-pressed="' + !!elige + '" aria-label="Resaltar una idea">' + ico("marcador", 24) + "</button>" : "") + botonFav(x) + botonLeida(x, "ico") +
         '</div><article class="col lectura"><span class="et azul">' + esc([m.n, m.dia, m.tema].filter(Boolean).join(" · ") || "Lectura") + "</span><h1>" + esc(tituloL(x)) + "</h1>" + (pie ? '<p class="autor">' + esc(pie) + "</p>" : "") + '<div class="regla"></div>';
       if (j) {
         // Si otro dispositivo ya lo generó, se trae sin costo
         if (x.res && !resumenDe(j) && !resCurso[x.id] && !resFallo[x.id] && navigator.onLine) setTimeout(function () { pideResumen(x); }, 0);
-        var ni = ideas(x.id).length, mias = ni ? '<button class="fila resu" data-ir="resaltados/' + esc(x.id) + '">' + ico("marcador", 20) + '<span class="x"><span class="tt">Tus ideas resaltadas</span></span><span class="cuenta">' + ni + '</span><span class="ch">' + ico("sigue", 18) + "</span></button>" : ideas().length ? "" : '<p class="nota pista">Para resaltar una idea, mantén presionado el texto, selecciónalo y toca Resaltar.</p>';
+        var ni = ideas(x.id).length, mias = ni ? '<button class="fila resu" data-ir="resaltados/' + esc(x.id) + '">' + ico("marcador", 20) + '<span class="x"><span class="tt">Tus ideas resaltadas</span></span><span class="cuenta">' + ni + '</span><span class="ch">' + ico("sigue", 18) + "</span></button>" : ideas().length ? "" : '<p class="nota pista">' + (KINDLE ? "Para resaltar una idea, toca el lápiz de arriba y luego la primera y la última palabra." : "Para resaltar una idea, mantén presionado el texto, selecciónalo y toca Resaltar.") + "</p>";
         der += '<p class="nota ficha">' + [[j.medio, j.edicion, meta(x).min && meta(x).min + "\u00a0min de lectura"].filter(Boolean).join("\u00a0· ")].concat(j.notas || [], x.fuera ? ["El documento ya no está en tu carpeta de Drive. Esta es la copia guardada en el dispositivo."] : []).filter(Boolean).map(esc).join("<br>") + "</p>" + resumenH(x, j) + mias + bloques(j.bloques) +
           '<button class="btn' + (l ? " sec" : "") + '" data-leer="' + esc(x.id) + '" data-v="' + (l ? 0 : 1) + '">' + (l ? "Volver a pendientes" : "Marcar como leída") + "</button>" +
           '<button class="btn sec fin" data-fav="' + esc(x.id) + '" data-v="' + (f ? 0 : 1) + '">' + (f ? "Quitar de favoritas" : "Agregar a favoritas") + "</button>" +
@@ -791,8 +842,8 @@
   function vResaltados(l) {
     var g = ideasPorLectura(l), n = g.reduce(function (a, x) { return a + x.xs.length; }, 0), pn = Object.keys(subPend).length;
     var o = '<div class="col">' + cab(una(n, "idea resaltada", "ideas resaltadas") + (l || g.length < 2 ? "" : " · " + g.length + " lecturas"), "Ideas resaltadas");
-    if (n) o += '<button class="btn" data-excel="' + esc(l || "") + '">Exportar a Excel</button>' + (subXls ? '<a class="btn sec fin" target="_blank" rel="noopener noreferrer" href="' + esc(subXls) + '">Abrir el Excel de Drive</a><p class="nota">Tu carpeta «notas» de Drive guarda un Excel con todas tus ideas y sus fuentes. Se actualiza solo.</p>' : "") + (l && ideas().length > n ? '<button class="btn sec fin" data-ir="resaltados">Ver las de todas las lecturas</button>' : "");
-    else o += '<p class="nota">Abre una lectura, mantén presionado el texto hasta seleccionarlo y toca <b>Resaltar</b>. Las ideas que resaltes quedarán aquí.</p>';
+    if (n) o += (KINDLE ? "" : '<button class="btn" data-excel="' + esc(l || "") + '">Exportar a Excel</button>') + (subXls && KINDLE ? '<p class="nota">Tu carpeta «notas» de Drive guarda un Excel con todas tus ideas y sus fuentes. Se actualiza solo; ábrelo desde tu teléfono o tu Mac.</p>' : subXls ? '<a class="btn sec fin" target="_blank" rel="noopener noreferrer" href="' + esc(subXls) + '">Abrir el Excel de Drive</a><p class="nota">Tu carpeta «notas» de Drive guarda un Excel con todas tus ideas y sus fuentes. Se actualiza solo.</p>' : "") + (l && ideas().length > n ? '<button class="btn sec fin" data-ir="resaltados">Ver las de todas las lecturas</button>' : "");
+    else o += '<p class="nota">' + (KINDLE ? "Abre una lectura, toca el lápiz y luego la primera y la última palabra de la idea." : "Abre una lectura, mantén presionado el texto hasta seleccionarlo y toca <b>Resaltar</b>.") + " Las ideas que resaltes quedarán aquí.</p>";
     if (pn && subFallo) o += '<p class="nota">' + una(pn, "cambio está guardado", "cambios están guardados") + " solo en este dispositivo. Se enviarán a tu Drive en la próxima sincronización.</p>";
     g.forEach(function (k) {
       var d = datosIdea(k.xs[0]), x = porId(k.l), pie = [d.me, d.ed].filter(Boolean).join("\u00a0· ");
@@ -819,7 +870,7 @@
   }
   function vActiva(msg, val) {
     var inst = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-    var pasos = inst ? "" : '<h2 class="et"><span>1 · Instálala</span></h2><ol class="pasos"><li>En Safari, toca <b>Compartir</b>.</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li><li>Abre <b>JMH OS</b> desde el icono nuevo.</li></ol><h2 class="et"><span>2 · Actívala desde el icono</span></h2>';
+    var pasos = inst || KINDLE ? "" : '<h2 class="et"><span>1 · Instálala</span></h2><ol class="pasos"><li>En Safari, toca <b>Compartir</b>.</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li><li>Abre <b>JMH OS</b> desde el icono nuevo.</li></ol><h2 class="et"><span>2 · Actívala desde el icono</span></h2>';
     return '<div class="col"><span class="et gris">JMH · Advisory</span><h1>JMH · OS</h1><div class="regla"></div><p>Tu edición diaria, tu agenda y tu tablero.</p>' + pasos +
       '<label for="cod">Código de activación</label><textarea id="cod" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://script.google.com/…">' + esc(val || "") + "</textarea>" +
       (msg ? '<p class="err" role="alert">' + esc(msg) + "</p>" : "") + '<button class="btn" data-a="activar">Activar</button>' +
@@ -848,7 +899,7 @@
     // Mientras se selecciona texto no se redibuja: se perdería la selección
     if (quieto && subSel && haySel()) { pintaDespues = true; return; }
     if (!quieto && subSel) { subSel = null; barraSel.className = ""; }
-    if (!cfg) { document.body.className = "sin-tabs"; cuerpo.innerHTML = vActiva(); return; }
+    if (!cfg) { document.body.className = "sin-tabs"; cuerpo.innerHTML = vActiva("", codigoDado); return; }
     if (!quieto) menuAb = false;
     var r = ruta(), VISTAS = { noticias: vNoticias, registro: vRegistro, agenda: vAgenda, tablero: vTablero, lecturas: vLecturas, resaltados: vResaltados, archivo: vArchivo, ajustes: vAjustes };
     // Al abrir la app directamente en una sección, el menú ya aparece oculto, sin animación
@@ -900,11 +951,17 @@
   }, true);
 
   document.addEventListener("click", function (ev) {
+    if (KINDLE) {
+      var en = ev.target.closest("a[href^=http]");
+      if (en) { ev.preventDefault(); location.href = en.href; return; }
+      if (elige && tocaPalabra(ev)) return;
+    }
     var su = ev.target.closest(".sub");
     if (su && !haySel()) { var ie = su.dataset.idea; return toast("Idea resaltada", "Quitar", function () { var q = quitaIdea(ie); pinta(true); if (q) toast("Resaltado quitado", "Deshacer", function () { reponIdea(q); pinta(true); }); }); }
     var b = ev.target.closest("button"); if (!b) return;
     var d = b.dataset;
     if (d.ir && /^lecturas/.test(d.ir) && (ruta().s !== "lecturas" || b.closest("#tabs"))) lecVista = "pend";
+    if (elige && (d.ir || d.a === "atras")) { elige = null; subSel = null; }
     if (d.ir) return ir(d.ir, "rep" in d || (ancha() && ruta().n && d.ir.indexOf("/") > 0));
     if (d.hecha) return completa(d.hecha);
     if (d.leer) return marcaL(d.leer, d.v === "1");
@@ -925,6 +982,7 @@
     if (d.arch) { archEd = d.arch === ((hoyEd || {}).fecha_texto || (hoyEd || {}).fecha) ? null : lee("arch." + d.arch, null); return ir(d.sec || "inicio"); }
     if (d.tam) { guarda("tam", +d.tam); aplicaTam(+d.tam); return pinta(true); }
     if (d.a === "menu") return abreMenu(!menuAb);
+    if (d.a === "elige") { elige = elige ? null : {}; getSelection().removeAllRanges(); if (elige) toast("Toca la primera palabra de la idea"); subSel = null; barraSel.className = ""; return pinta(true); }
     if (d.a === "sync") return sincroniza(true);
     if (d.a === "hoy") { archEd = null; return ir("inicio"); }
     if (d.a === "atras") return ir(d.dest, true);
